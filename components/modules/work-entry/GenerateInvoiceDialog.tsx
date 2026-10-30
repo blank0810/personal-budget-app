@@ -301,7 +301,7 @@ export function GenerateInvoiceDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className='max-w-lg max-h-[90vh] flex flex-col'>
+			<DialogContent className='sm:max-w-3xl max-h-[90vh] flex flex-col'>
 				<DialogHeader>
 					<div className='flex items-center gap-2'>
 						<DialogTitle>Generate Invoice for {clientName}</DialogTitle>
@@ -393,7 +393,7 @@ export function GenerateInvoiceDialog({
 								</Button>
 							</div>
 
-							<div className='max-h-[300px] overflow-y-auto border rounded-md'>
+							<div className='max-h-[340px] overflow-y-auto border rounded-md'>
 								{filteredEntries.length === 0 ? (
 									<p className='text-sm text-muted-foreground text-center py-6'>
 										No entries in this date range.
@@ -484,8 +484,8 @@ export function GenerateInvoiceDialog({
 
 						<Separator />
 
-						{/* Dates */}
-						<div className='grid grid-cols-2 gap-3'>
+						{/* Dates + tax: one row on wider screens */}
+						<div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
 							<div className='space-y-1.5'>
 								<Label htmlFor='gen-issue-date' className='text-xs'>
 									Issue Date
@@ -513,37 +513,35 @@ export function GenerateInvoiceDialog({
 									Defaults to 30 days from issue date
 								</p>
 							</div>
-						</div>
-
-						{/* Tax rate */}
-						<div className='space-y-1.5'>
-							<Label htmlFor='gen-tax-rate' className='text-xs'>
-								Tax Rate (optional)
-							</Label>
-							<div className='flex items-center gap-2'>
-								<Input
-									id='gen-tax-rate'
-									type='number'
-									min='0'
-									max='100'
-									step='any'
-									placeholder='0'
-									value={taxRate}
-									onChange={(e) => setTaxRate(e.target.value)}
-									className='w-24'
-								/>
-								<span className='text-sm text-muted-foreground'>%</span>
+							<div className='space-y-1.5'>
+								<Label htmlFor='gen-tax-rate' className='text-xs'>
+									Tax Rate (optional)
+								</Label>
+								<div className='flex items-center gap-2'>
+									<Input
+										id='gen-tax-rate'
+										type='number'
+										min='0'
+										max='100'
+										step='any'
+										placeholder='0'
+										value={taxRate}
+										onChange={(e) => setTaxRate(e.target.value)}
+										className='w-24'
+									/>
+									<span className='text-sm text-muted-foreground'>%</span>
+								</div>
 							</div>
 						</div>
 
 						<Separator />
 
-						{/* Payment: QR and/or link, printed beside the balance due */}
+						{/* Payment: QR and/or link, printed under the totals */}
 						<div className='space-y-3'>
 							<div>
 								<p className='text-sm font-medium'>Payment (optional)</p>
 								<p className='text-xs text-muted-foreground'>
-									Shown on the invoice beside the balance due.
+									Shown on the invoice under the totals.
 								</p>
 							</div>
 							<div className='grid grid-cols-[auto_1fr] gap-4'>

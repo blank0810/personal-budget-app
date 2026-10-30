@@ -13,6 +13,8 @@ import {
 } from '@react-pdf/renderer';
 import { getCurrencyConfig } from '@/lib/currency';
 import { billedPartyName, hasContactDetails } from '@/lib/invoice-party';
+import { amountInWords } from '@/lib/amount-in-words';
+import { letterheadName, paymentTerms } from '@/lib/invoice-document';
 import path from 'path';
 
 // Register fonts from local files (same as report.templates.tsx)
@@ -60,288 +62,354 @@ Font.register({
 
 const BODY_FONT = ['DM Sans', CURRENCY_FALLBACK];
 
-// Colors — clean black and white palette
-const TEXT_PRIMARY = '#111111';
+// Colors — formal black-and-white document palette
+const INK = '#111111';
 const TEXT_MUTED = '#6b7280';
 const TEXT_SECONDARY = '#4b5563';
-const BORDER = '#e5e5e5';
-const TABLE_HEADER_BG = '#f5f5f5';
+const RULE_LIGHT = '#d4d4d4';
 const PAYMENT_BG = '#f9fafb';
 const WHITE = '#ffffff';
 const GREEN = '#16a34a';
 const RED = '#dc2626';
 const GRAY_STAMP = '#9ca3af';
 
+/** Right-hand column shared by the details block and the amount-due panel. */
+const SIDE_COL_WIDTH = 200;
+
+const label = {
+	fontSize: 7.5,
+	fontWeight: 700,
+	color: TEXT_MUTED,
+	textTransform: 'uppercase',
+	letterSpacing: 0.9,
+} as const;
+
 const styles = StyleSheet.create({
 	page: {
 		fontFamily: BODY_FONT,
 		fontSize: 10,
-		color: TEXT_PRIMARY,
-		paddingTop: 48,
-		paddingBottom: 72,
+		color: INK,
+		paddingTop: 44,
+		paddingBottom: 56,
 		paddingHorizontal: 48,
 		backgroundColor: WHITE,
 	},
-	// --- Header / Masthead ---
+	// --- Letterhead ---
 	header: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'flex-start',
-		marginBottom: 32,
 	},
-	brandCol: {
+	letterhead: {
 		flex: 1,
 		paddingRight: 24,
 	},
-	eyebrow: {
-		fontSize: 8,
-		fontWeight: 700,
-		color: TEXT_MUTED,
-		textTransform: 'uppercase',
-		letterSpacing: 2,
-		marginBottom: 5,
-	},
-	wordmark: {
+	letterheadName: {
 		fontFamily: 'DM Serif Display',
-		fontSize: 24,
-		color: TEXT_PRIMARY,
-		lineHeight: 1.1,
+		fontSize: 20,
+		color: INK,
+		lineHeight: 1.15,
+		marginBottom: 4,
 	},
-	invoiceTitle: {
+	letterheadLine: {
+		fontSize: 8.5,
+		color: TEXT_SECONDARY,
+		lineHeight: 1.55,
+	},
+	documentTitle: {
 		fontFamily: 'DM Serif Display',
 		fontSize: 28,
-		color: TEXT_PRIMARY,
+		letterSpacing: 5,
+		color: INK,
+		lineHeight: 1,
 	},
-	metaStack: {
-		alignItems: 'flex-end',
+	// Ruled details table: number, dates, terms, currency
+	detailsTable: {
+		width: SIDE_COL_WIDTH,
+		borderTopWidth: 1.5,
+		borderTopColor: INK,
+		borderBottomWidth: 0.75,
+		borderBottomColor: INK,
 	},
-	metaRow: {
+	detailsRow: {
 		flexDirection: 'row',
-		marginBottom: 3,
+		justifyContent: 'space-between',
+		paddingVertical: 3.5,
+		borderBottomWidth: 0.5,
+		borderBottomColor: RULE_LIGHT,
 	},
-	metaLabel: {
+	detailsRowLast: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		paddingVertical: 3.5,
+	},
+	detailsLabel: {
 		fontSize: 8,
-		fontWeight: 500,
 		color: TEXT_MUTED,
-		width: 65,
-		textAlign: 'right',
-		marginRight: 8,
 	},
-	metaValue: {
-		fontSize: 9,
+	detailsValue: {
+		fontSize: 8.5,
 		fontWeight: 500,
-		color: TEXT_PRIMARY,
-		width: 90,
-		textAlign: 'right',
+		color: INK,
 	},
-	// --- Separator ---
-	separator: {
-		borderBottomWidth: 1,
-		borderBottomColor: BORDER,
-		marginBottom: 24,
+	// Double rule under the letterhead, the classic formal-document divider
+	doubleRule: {
+		marginTop: 14,
+		marginBottom: 16,
+		borderTopWidth: 2,
+		borderTopColor: INK,
+		paddingTop: 1.5,
 	},
-	// --- From / Bill To ---
+	doubleRuleInner: {
+		borderTopWidth: 0.5,
+		borderTopColor: INK,
+	},
+	// --- Bill To (left) + invoice details (right) ---
 	partyRow: {
 		flexDirection: 'row',
-		marginBottom: 28,
+		justifyContent: 'space-between',
+		alignItems: 'flex-start',
+		marginBottom: 18,
 	},
 	partyCol: {
 		flex: 1,
-		paddingRight: 16,
+		paddingRight: 24,
 	},
-	partyLabel: {
-		fontSize: 8,
-		fontWeight: 700,
-		color: TEXT_MUTED,
-		textTransform: 'uppercase',
-		letterSpacing: 0.8,
+	sectionLabel: {
+		...label,
 		marginBottom: 6,
 	},
-	clientName: {
+	partyName: {
 		fontSize: 12,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: INK,
 		marginBottom: 2,
 	},
-	clientDetail: {
+	partyDetail: {
 		fontSize: 9,
 		color: TEXT_SECONDARY,
-		lineHeight: 1.6,
+		lineHeight: 1.5,
 	},
-	taxIdText: {
+	attnLine: {
 		fontSize: 9,
-		color: TEXT_SECONDARY,
-		marginTop: 3,
+		fontWeight: 500,
+		color: INK,
+		marginTop: 4,
 	},
-	// --- Line Items Table ---
+	// --- Line items ---
 	table: {
-		marginBottom: 28,
+		marginBottom: 20,
+		borderBottomWidth: 1,
+		borderBottomColor: INK,
 	},
 	tableHeader: {
 		flexDirection: 'row',
-		backgroundColor: TABLE_HEADER_BG,
-		paddingVertical: 7,
-		paddingHorizontal: 10,
-		borderTopWidth: 1,
-		borderTopColor: TEXT_PRIMARY,
-		borderBottomWidth: 1,
-		borderBottomColor: TEXT_PRIMARY,
+		backgroundColor: INK,
+		paddingVertical: 6,
+		paddingHorizontal: 8,
 	},
 	tableHeaderText: {
-		fontSize: 8,
+		fontSize: 7.5,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: WHITE,
 		textTransform: 'uppercase',
-		letterSpacing: 0.3,
+		letterSpacing: 0.6,
 	},
 	tableRow: {
 		flexDirection: 'row',
-		paddingVertical: 8,
-		paddingHorizontal: 10,
+		paddingVertical: 7,
+		paddingHorizontal: 8,
 		borderBottomWidth: 0.5,
-		borderBottomColor: TEXT_PRIMARY,
+		borderBottomColor: RULE_LIGHT,
 	},
-	colDate: { width: 75, textAlign: 'left' },
-	colDesc: { flex: 1 },
-	colQty: { width: 60, textAlign: 'right' },
-	colRate: { width: 80, textAlign: 'right' },
-	colAmount: { width: 85, textAlign: 'right' },
+	tableRowLast: {
+		flexDirection: 'row',
+		paddingVertical: 7,
+		paddingHorizontal: 8,
+	},
+	colNo: { width: 22 },
+	colDate: { width: 66 },
+	colDesc: { flex: 1, paddingRight: 8 },
+	colQty: { width: 44, textAlign: 'right' },
+	colRate: { width: 78, textAlign: 'right' },
+	colAmount: { width: 84, textAlign: 'right' },
 	cellText: {
 		fontSize: 9,
 		color: TEXT_SECONDARY,
+		lineHeight: 1.45,
 	},
-	cellTextBold: {
+	cellTextStrong: {
 		fontSize: 9,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: INK,
 	},
-	// --- Summary row: payment block (left) + totals (right) ---
+	// --- Summary row: words + notes (left), totals (right) ---
 	summaryRow: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'flex-start',
-		marginBottom: 24,
+		marginBottom: 14,
 	},
-	paymentCol: {
+	summaryLeft: {
 		flex: 1,
-		paddingRight: 24,
-	},
-	paymentBox: {
-		backgroundColor: PAYMENT_BG,
-		borderWidth: 1,
-		borderColor: BORDER,
-		borderRadius: 4,
-		paddingVertical: 12,
-		paddingHorizontal: 14,
-	},
-	sectionLabel: {
-		fontSize: 8,
-		fontWeight: 700,
-		color: TEXT_MUTED,
-		textTransform: 'uppercase',
-		letterSpacing: 0.8,
-		marginBottom: 6,
-	},
-	paymentText: {
-		fontSize: 9,
-		color: TEXT_SECONDARY,
-		lineHeight: 1.6,
+		paddingRight: 28,
 	},
 	totalsBox: {
-		width: 220,
+		width: SIDE_COL_WIDTH + 20,
 	},
 	totalRow: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
-		paddingVertical: 4,
+		paddingVertical: 3.5,
+		paddingHorizontal: 8,
 	},
 	totalLabel: {
 		fontSize: 9,
-		color: TEXT_MUTED,
+		color: TEXT_SECONDARY,
 	},
 	totalValue: {
 		fontSize: 9,
 		fontWeight: 500,
-		color: TEXT_PRIMARY,
+		color: INK,
 	},
-	grandTotalDivider: {
-		borderBottomWidth: 2,
-		borderBottomColor: TEXT_PRIMARY,
-		marginTop: 6,
-		marginBottom: 6,
-	},
-	grandTotalRow: {
-		flexDirection: 'row',
-		justifyContent: 'space-between',
-		paddingVertical: 4,
+	totalRule: {
+		borderTopWidth: 0.75,
+		borderTopColor: INK,
+		marginTop: 4,
+		marginBottom: 2,
 	},
 	grandTotalLabel: {
-		fontSize: 13,
+		fontSize: 10.5,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: INK,
 	},
 	grandTotalValue: {
-		fontSize: 13,
+		fontSize: 10.5,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: INK,
 	},
-	balanceDivider: {
-		borderBottomWidth: 1,
-		borderBottomColor: BORDER,
-		marginTop: 4,
-		marginBottom: 4,
+	// The one number the reader acts on gets the only solid band on the page
+	amountDueBand: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		backgroundColor: INK,
+		paddingVertical: 7,
+		paddingHorizontal: 8,
+		marginTop: 6,
+	},
+	amountDueBandText: {
+		fontSize: 10.5,
+		fontWeight: 700,
+		color: WHITE,
+	},
+	// --- Amount in words ---
+	wordsBlock: {
+		borderLeftWidth: 2,
+		borderLeftColor: INK,
+		paddingLeft: 8,
+		paddingVertical: 2,
+		marginBottom: 14,
+	},
+	wordsText: {
+		fontSize: 9,
+		fontWeight: 500,
+		color: INK,
+		lineHeight: 1.45,
 	},
 	// --- Notes ---
-	notesSection: {
-		marginBottom: 16,
-	},
-	notesLabel: {
-		fontSize: 8,
-		fontWeight: 700,
-		color: TEXT_MUTED,
-		textTransform: 'uppercase',
-		letterSpacing: 0.8,
-		marginBottom: 4,
-	},
 	notesText: {
 		fontSize: 9,
 		color: TEXT_SECONDARY,
-		lineHeight: 1.6,
+		lineHeight: 1.55,
 	},
-	// --- How to pay ---
-	paymentQrRow: {
+	// --- Closing: thanks (left) + signature (right) ---
+	closingRow: {
 		flexDirection: 'row',
-		alignItems: 'center',
-		marginBottom: 10,
+		justifyContent: 'space-between',
+		alignItems: 'flex-end',
+		marginTop: 26,
 	},
-	// 92pt (~32mm) keeps a dense e-wallet QR scannable from paper
+	thanksText: {
+		fontFamily: 'DM Serif Display',
+		fontSize: 12,
+		color: INK,
+	},
+	signatureBlock: {
+		width: SIDE_COL_WIDTH,
+		alignItems: 'center',
+	},
+	signatureLine: {
+		alignSelf: 'stretch',
+		borderTopWidth: 0.75,
+		borderTopColor: INK,
+		marginBottom: 4,
+	},
+	signatureName: {
+		fontSize: 9,
+		fontWeight: 700,
+		color: INK,
+	},
+	signatureCaption: {
+		fontSize: 7.5,
+		color: TEXT_MUTED,
+		marginTop: 1,
+	},
+	// --- How to pay: one full-width row, QR first, then each method ---
+	paymentBox: {
+		backgroundColor: PAYMENT_BG,
+		borderWidth: 0.75,
+		borderColor: RULE_LIGHT,
+		paddingVertical: 12,
+		paddingHorizontal: 14,
+	},
+	paymentMethods: {
+		flexDirection: 'row',
+		alignItems: 'flex-start',
+	},
+	paymentQrCol: {
+		alignItems: 'center',
+		marginRight: 16,
+	},
+	// 84pt (~30mm) keeps a dense e-wallet QR scannable from paper
 	paymentQrFrame: {
 		backgroundColor: WHITE,
-		borderWidth: 1,
-		borderColor: BORDER,
-		borderRadius: 3,
+		borderWidth: 0.75,
+		borderColor: RULE_LIGHT,
 		padding: 4,
-		marginRight: 12,
 	},
 	paymentQrImage: {
-		width: 92,
-		height: 92,
+		width: 84,
+		height: 84,
 		objectFit: 'contain',
 	},
-	paymentQrText: {
-		flex: 1,
+	paymentQrCaption: {
+		fontSize: 8,
+		fontWeight: 700,
+		color: INK,
+		marginTop: 5,
+	},
+	paymentQrHint: {
+		fontSize: 7,
+		color: TEXT_MUTED,
+		marginTop: 1,
 	},
 	paymentMethod: {
-		marginBottom: 8,
+		flex: 1,
+		paddingRight: 12,
 	},
 	paymentMethodLabel: {
 		fontSize: 8,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
-		marginBottom: 2,
+		color: INK,
+		marginBottom: 3,
+	},
+	paymentText: {
+		fontSize: 9,
+		color: TEXT_SECONDARY,
+		lineHeight: 1.55,
 	},
 	paymentLinkText: {
-		fontSize: 8,
+		fontSize: 8.5,
 		color: TEXT_SECONDARY,
 		lineHeight: 1.5,
 		textDecoration: 'underline',
@@ -349,12 +417,12 @@ const styles = StyleSheet.create({
 	// --- Footer ---
 	footer: {
 		position: 'absolute',
-		bottom: 24,
+		bottom: 28,
 		left: 48,
 		right: 48,
-		borderTopWidth: 1,
-		borderTopColor: BORDER,
-		paddingTop: 8,
+		borderTopWidth: 0.75,
+		borderTopColor: INK,
+		paddingTop: 6,
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 	},
@@ -395,7 +463,7 @@ const styles = StyleSheet.create({
 		fontFamily: 'DM Sans',
 		fontSize: 96,
 		fontWeight: 700,
-		color: TEXT_PRIMARY,
+		color: INK,
 		letterSpacing: 12,
 	},
 });
@@ -495,42 +563,93 @@ function MultiLineText({
 // --- Section Components ---
 
 function HeaderSection({ invoice }: { invoice: InvoicePDFData }) {
-	const hasBrand = !!invoice.businessName;
+	const name = letterheadName(invoice);
+	const showPersonUnderBrand =
+		Boolean(invoice.businessName) &&
+		Boolean(invoice.userName) &&
+		invoice.userName !== invoice.businessName;
+	const contact = [invoice.userEmail, invoice.userPhone]
+		.filter(Boolean)
+		.join('  ·  ');
 
 	return (
 		<View style={styles.header}>
-			<View style={styles.brandCol}>
-				{hasBrand ? (
-					<>
-						<Text style={styles.eyebrow}>Invoice</Text>
-						<Text style={styles.wordmark}>
-							{invoice.businessName}
-						</Text>
-					</>
-				) : (
-					<Text style={styles.invoiceTitle}>INVOICE</Text>
-				)}
+			{/* Letterhead: who is billing, and how to reach them */}
+			<View style={styles.letterhead}>
+				{name ? <Text style={styles.letterheadName}>{name}</Text> : null}
+				{showPersonUnderBrand ? (
+					<Text style={styles.letterheadLine}>{invoice.userName}</Text>
+				) : null}
+				{invoice.businessAddress ? (
+					<MultiLineText
+						text={invoice.businessAddress}
+						style={styles.letterheadLine}
+					/>
+				) : null}
+				{invoice.businessTaxId ? (
+					<Text style={styles.letterheadLine}>
+						Tax ID: {invoice.businessTaxId}
+					</Text>
+				) : null}
+				{contact ? (
+					<Text style={styles.letterheadLine}>{contact}</Text>
+				) : null}
 			</View>
-			<View style={styles.metaStack}>
-				<View style={styles.metaRow}>
-					<Text style={styles.metaLabel}>Invoice #</Text>
-					<Text style={{ ...styles.metaValue, fontWeight: 700 }}>
-						{invoice.invoiceNumber}
+			<Text style={styles.documentTitle}>INVOICE</Text>
+		</View>
+	);
+}
+
+/** Ruled reference table: number, dates, terms, currency. */
+function DetailsTable({
+	invoice,
+	currency,
+}: {
+	invoice: InvoicePDFData;
+	currency: string;
+}) {
+	const details: [string, string][] = [
+		['Invoice No.', invoice.invoiceNumber],
+		['Date Issued', formatDate(invoice.issueDate)],
+		['Due Date', formatDate(invoice.dueDate)],
+		['Terms', paymentTerms(invoice.issueDate, invoice.dueDate)],
+		...(invoice.paidAt
+			? [['Date Paid', formatDate(invoice.paidAt)] as [string, string]]
+			: []),
+		['Currency', currency],
+	];
+
+	return (
+		<View style={styles.detailsTable}>
+			{details.map(([label, value], index) => (
+				<View
+					key={label}
+					style={
+						index === details.length - 1
+							? styles.detailsRowLast
+							: styles.detailsRow
+					}
+				>
+					<Text style={styles.detailsLabel}>{label}</Text>
+					<Text
+						style={
+							index === 0
+								? { ...styles.detailsValue, fontWeight: 700 }
+								: styles.detailsValue
+						}
+					>
+						{value}
 					</Text>
 				</View>
-				<View style={styles.metaRow}>
-					<Text style={styles.metaLabel}>Issue Date</Text>
-					<Text style={styles.metaValue}>
-						{formatDate(invoice.issueDate)}
-					</Text>
-				</View>
-				<View style={styles.metaRow}>
-					<Text style={styles.metaLabel}>Due Date</Text>
-					<Text style={styles.metaValue}>
-						{formatDate(invoice.dueDate)}
-					</Text>
-				</View>
-			</View>
+			))}
+		</View>
+	);
+}
+
+function DoubleRule() {
+	return (
+		<View style={styles.doubleRule}>
+			<View style={styles.doubleRuleInner} />
 		</View>
 	);
 }
@@ -595,75 +714,53 @@ function StatusStamp({ status }: { status: string }) {
 	return null;
 }
 
-function FromBillToSection({ invoice }: { invoice: InvoicePDFData }) {
-	// Business name carries the masthead wordmark; the From block is the
-	// sender's contact card. Lead with the person, fall back to business name
-	// when no person name is set.
-	const senderName = invoice.userName ?? invoice.businessName;
+
+function BillToSection({
+	invoice,
+	currency,
+}: {
+	invoice: InvoicePDFData;
+	currency: string;
+}) {
 	const hasCompany = Boolean(invoice.companyName?.trim());
 	const hasContact = hasContactDetails(invoice);
 
 	return (
 		<View style={styles.partyRow}>
-			{/* From */}
 			<View style={styles.partyCol}>
-				<Text style={styles.partyLabel}>From</Text>
-				{senderName ? (
-					<Text style={styles.clientName}>{senderName}</Text>
-				) : null}
-				{invoice.userEmail ? (
-					<Text style={styles.clientDetail}>{invoice.userEmail}</Text>
-				) : null}
-				{invoice.userPhone ? (
-					<Text style={styles.clientDetail}>{invoice.userPhone}</Text>
-				) : null}
-				{invoice.businessAddress ? (
-					<MultiLineText
-						text={invoice.businessAddress}
-						style={styles.clientDetail}
-					/>
-				) : null}
-				{invoice.businessTaxId ? (
-					<Text style={styles.taxIdText}>
-						Tax ID: {invoice.businessTaxId}
-					</Text>
-				) : null}
-			</View>
-			{/* Bill To */}
-			<View style={styles.partyCol}>
-				<Text style={styles.partyLabel}>Bill To</Text>
-				<Text style={styles.clientName}>{billedPartyName(invoice)}</Text>
+				<Text style={styles.sectionLabel}>Bill To</Text>
+				<Text style={styles.partyName}>{billedPartyName(invoice)}</Text>
 				{hasCompany ? (
 					<>
 						{invoice.companyAddress ? (
 							<MultiLineText
 								text={invoice.companyAddress}
-								style={styles.clientDetail}
+								style={styles.partyDetail}
 							/>
 						) : null}
 						{invoice.companyTaxId ? (
-							<Text style={styles.taxIdText}>
+							<Text style={styles.partyDetail}>
 								Tax ID: {invoice.companyTaxId}
 							</Text>
 						) : null}
 						{invoice.companyEmail ? (
-							<Text style={styles.clientDetail}>{invoice.companyEmail}</Text>
+							<Text style={styles.partyDetail}>{invoice.companyEmail}</Text>
 						) : null}
 						{invoice.companyPhone ? (
-							<Text style={styles.clientDetail}>{invoice.companyPhone}</Text>
+							<Text style={styles.partyDetail}>{invoice.companyPhone}</Text>
 						) : null}
 						{hasContact ? (
 							<>
 								{invoice.clientName?.trim() ? (
-									<Text style={styles.clientDetail}>
+									<Text style={styles.attnLine}>
 										Attn: {invoice.clientName}
 									</Text>
 								) : null}
 								{invoice.clientEmail ? (
-									<Text style={styles.clientDetail}>{invoice.clientEmail}</Text>
+									<Text style={styles.partyDetail}>{invoice.clientEmail}</Text>
 								) : null}
 								{invoice.clientPhone ? (
-									<Text style={styles.clientDetail}>{invoice.clientPhone}</Text>
+									<Text style={styles.partyDetail}>{invoice.clientPhone}</Text>
 								) : null}
 							</>
 						) : null}
@@ -673,20 +770,21 @@ function FromBillToSection({ invoice }: { invoice: InvoicePDFData }) {
 					// invoices never set it, but historical ones carry it here.
 					<>
 						{invoice.clientEmail ? (
-							<Text style={styles.clientDetail}>{invoice.clientEmail}</Text>
+							<Text style={styles.partyDetail}>{invoice.clientEmail}</Text>
 						) : null}
 						{invoice.clientPhone ? (
-							<Text style={styles.clientDetail}>{invoice.clientPhone}</Text>
+							<Text style={styles.partyDetail}>{invoice.clientPhone}</Text>
 						) : null}
 						{invoice.clientAddress ? (
 							<MultiLineText
 								text={invoice.clientAddress}
-								style={styles.clientDetail}
+								style={styles.partyDetail}
 							/>
 						) : null}
 					</>
 				)}
 			</View>
+			<DetailsTable invoice={invoice} currency={currency} />
 		</View>
 	);
 }
@@ -702,8 +800,9 @@ function LineItemsTable({
 
 	return (
 		<View style={styles.table}>
-			{/* Table Header */}
-			<View style={styles.tableHeader}>
+			{/* Repeats at the top of every page the table spans */}
+			<View style={styles.tableHeader} fixed>
+				<Text style={{ ...styles.tableHeaderText, ...styles.colNo }}>#</Text>
 				{hasAnyDate && (
 					<Text style={{ ...styles.tableHeaderText, ...styles.colDate }}>
 						Date
@@ -713,32 +812,39 @@ function LineItemsTable({
 					Description
 				</Text>
 				<Text style={{ ...styles.tableHeaderText, ...styles.colQty }}>
-					Hrs/Qty
+					Qty
 				</Text>
 				<Text style={{ ...styles.tableHeaderText, ...styles.colRate }}>
-					Rate
+					Unit Price
 				</Text>
-				<Text
-					style={{ ...styles.tableHeaderText, ...styles.colAmount }}
-				>
+				<Text style={{ ...styles.tableHeaderText, ...styles.colAmount }}>
 					Amount
 				</Text>
 			</View>
 
-			{/* Table Rows */}
-			{lineItems.map((item) => (
-				<View key={item.id} style={styles.tableRow}>
+			{lineItems.map((item, index) => (
+				<View
+					key={item.id}
+					style={
+						index === lineItems.length - 1
+							? styles.tableRowLast
+							: styles.tableRow
+					}
+					wrap={false}
+				>
+					<Text style={{ ...styles.cellText, ...styles.colNo }}>
+						{index + 1}
+					</Text>
 					{hasAnyDate && (
 						<Text style={{ ...styles.cellText, ...styles.colDate }}>
 							{item.date ? formatDate(item.date) : ''}
 						</Text>
 					)}
 					<View style={styles.colDesc}>
-						{item.description.split('\n').map((line, i) => (
-							<Text key={i} style={styles.cellText}>
-								{line}
-							</Text>
-						))}
+						<MultiLineText
+							text={item.description}
+							style={{ ...styles.cellText, color: INK }}
+						/>
 					</View>
 					<Text style={{ ...styles.cellText, ...styles.colQty }}>
 						{item.quantity}
@@ -746,9 +852,7 @@ function LineItemsTable({
 					<Text style={{ ...styles.cellText, ...styles.colRate }}>
 						{fmt(item.unitPrice)}
 					</Text>
-					<Text
-						style={{ ...styles.cellTextBold, ...styles.colAmount }}
-					>
+					<Text style={{ ...styles.cellTextStrong, ...styles.colAmount }}>
 						{fmt(item.amount)}
 					</Text>
 				</View>
@@ -759,11 +863,16 @@ function LineItemsTable({
 
 function TotalsBox({
 	invoice,
+	currency,
 	fmt,
 }: {
 	invoice: InvoicePDFData;
+	currency: string;
 	fmt: (val: number) => string;
 }) {
+	const isPaid = invoice.status === 'PAID';
+	const isCancelled = invoice.status === 'CANCELLED';
+
 	return (
 		<View style={styles.totalsBox}>
 			<View style={styles.totalRow}>
@@ -772,66 +881,48 @@ function TotalsBox({
 			</View>
 			{invoice.taxRate != null && invoice.taxRate > 0 && (
 				<View style={styles.totalRow}>
-					<Text style={styles.totalLabel}>
-						Tax ({invoice.taxRate}%)
-					</Text>
-					<Text style={styles.totalValue}>
-						{fmt(invoice.taxAmount)}
-					</Text>
+					<Text style={styles.totalLabel}>Tax ({invoice.taxRate}%)</Text>
+					<Text style={styles.totalValue}>{fmt(invoice.taxAmount)}</Text>
 				</View>
 			)}
-			<View style={styles.grandTotalDivider} />
-			<View style={styles.grandTotalRow}>
+			<View style={styles.totalRule} />
+			<View style={styles.totalRow}>
 				<Text style={styles.grandTotalLabel}>Total</Text>
-				<Text style={styles.grandTotalValue}>
-					{fmt(invoice.totalAmount)}
-				</Text>
+				<Text style={styles.grandTotalValue}>{fmt(invoice.totalAmount)}</Text>
 			</View>
-			{invoice.status === 'PAID' && (
+			{isPaid && (
 				<>
 					<View style={styles.totalRow}>
 						<Text style={{ ...styles.totalLabel, color: GREEN }}>
-							Paid
+							Amount Paid
 						</Text>
 						<Text style={{ ...styles.totalValue, color: GREEN }}>
 							-{fmt(invoice.totalAmount)}
 						</Text>
 					</View>
-					<View style={styles.balanceDivider} />
-					<View style={styles.grandTotalRow}>
-						<Text style={{ ...styles.grandTotalLabel, fontSize: 11 }}>
-							Balance Due
+					<View style={styles.amountDueBand}>
+						<Text style={styles.amountDueBandText}>
+							Balance Due ({currency})
 						</Text>
-						<Text
-							style={{
-								...styles.grandTotalValue,
-								fontSize: 11,
-								color: GREEN,
-							}}
-						>
-							{fmt(0)}
-						</Text>
+						<Text style={styles.amountDueBandText}>{fmt(0)}</Text>
 					</View>
 				</>
 			)}
-			{invoice.status !== 'PAID' && invoice.status !== 'CANCELLED' && (
-				<>
-					<View style={styles.balanceDivider} />
-					<View style={styles.grandTotalRow}>
-						<Text style={{ ...styles.grandTotalLabel, fontSize: 11 }}>
-							Balance Due
-						</Text>
-						<Text style={{ ...styles.grandTotalValue, fontSize: 11 }}>
-							{fmt(invoice.totalAmount)}
-						</Text>
-					</View>
-				</>
+			{!isPaid && !isCancelled && (
+				<View style={styles.amountDueBand}>
+					<Text style={styles.amountDueBandText}>
+						Amount Due ({currency})
+					</Text>
+					<Text style={styles.amountDueBandText}>
+						{fmt(invoice.totalAmount)}
+					</Text>
+				</View>
 			)}
 		</View>
 	);
 }
 
-const URL_LINE_CHARS = 40;
+const URL_LINE_CHARS = 34;
 const URL_SEPARATORS = ['/', '?', '&', '=', '.', '-', '#'];
 
 /**
@@ -855,93 +946,121 @@ function urlLines(url: string): string {
 
 const noHyphenation = (word: string) => [word];
 
-/** QR first, then each way to pay; sits beside the balance due. */
+/** One row under the totals: the QR, then each other way to pay. */
 function HowToPayBox({ invoice }: { invoice: InvoicePDFData }) {
 	const { paymentQr, paymentLink, paymentInstructions } = invoice;
 
 	return (
-		<View style={styles.paymentBox}>
+		<View style={styles.paymentBox} wrap={false}>
 			<Text style={styles.sectionLabel}>How to pay</Text>
-			{paymentQr ? (
-				<View style={styles.paymentQrRow}>
-					<View style={styles.paymentQrFrame}>
-						<Image src={paymentQr} style={styles.paymentQrImage} />
-					</View>
-					<View style={styles.paymentQrText}>
-						<Text style={styles.paymentMethodLabel}>Scan to pay</Text>
-						<Text style={styles.paymentText}>
-							Use your banking app, e-wallet or phone camera.
+			<View style={styles.paymentMethods}>
+				{paymentQr ? (
+					<View style={styles.paymentQrCol}>
+						<View style={styles.paymentQrFrame}>
+							<Image src={paymentQr} style={styles.paymentQrImage} />
+						</View>
+						<Text style={styles.paymentQrCaption}>Scan to pay</Text>
+						<Text style={styles.paymentQrHint}>
+							Banking app, e-wallet or camera
 						</Text>
 					</View>
-				</View>
-			) : null}
-			{paymentLink ? (
-				<View style={styles.paymentMethod}>
-					<Text style={styles.paymentMethodLabel}>Pay online</Text>
-					<Text
-						style={styles.paymentLinkText}
-						hyphenationCallback={noHyphenation}
-					>
-						<Link src={paymentLink}>{urlLines(paymentLink)}</Link>
-					</Text>
-				</View>
-			) : null}
-			{paymentInstructions ? (
-				<View>
-					{paymentQr || paymentLink ? (
-						<Text style={styles.paymentMethodLabel}>Other options</Text>
-					) : null}
-					<MultiLineText
-						text={paymentInstructions}
-						style={styles.paymentText}
-					/>
-				</View>
-			) : null}
+				) : null}
+				{paymentLink ? (
+					<View style={styles.paymentMethod}>
+						<Text style={styles.paymentMethodLabel}>Pay online</Text>
+						<Text
+							style={styles.paymentLinkText}
+							hyphenationCallback={noHyphenation}
+						>
+							<Link src={paymentLink}>{urlLines(paymentLink)}</Link>
+						</Text>
+					</View>
+				) : null}
+				{paymentInstructions ? (
+					<View style={styles.paymentMethod}>
+						{paymentQr || paymentLink ? (
+							<Text style={styles.paymentMethodLabel}>Other options</Text>
+						) : null}
+						<MultiLineText
+							text={paymentInstructions}
+							style={styles.paymentText}
+						/>
+					</View>
+				) : null}
+			</View>
 		</View>
 	);
 }
 
+/** Words and notes beside the totals they explain. */
 function SummarySection({
 	invoice,
+	currency,
 	fmt,
 }: {
 	invoice: InvoicePDFData;
+	currency: string;
 	fmt: (val: number) => string;
 }) {
+	const showWords = invoice.status !== 'CANCELLED';
+
+	return (
+		<View style={styles.summaryRow} wrap={false}>
+			<View style={styles.summaryLeft}>
+				{showWords ? (
+					<View style={styles.wordsBlock}>
+						<Text style={{ ...styles.sectionLabel, marginBottom: 3 }}>
+							Amount in words
+						</Text>
+						<Text style={styles.wordsText}>
+							{amountInWords(invoice.totalAmount, currency)}
+						</Text>
+					</View>
+				) : null}
+				{invoice.notes ? (
+					<View>
+						<Text style={styles.sectionLabel}>Notes</Text>
+						<MultiLineText text={invoice.notes} style={styles.notesText} />
+					</View>
+				) : null}
+			</View>
+			<TotalsBox invoice={invoice} currency={currency} fmt={fmt} />
+		</View>
+	);
+}
+
+/** Shown only while payment is still possible. */
+function HowToPaySection({ invoice }: { invoice: InvoicePDFData }) {
 	// A receipt or a cancelled invoice must never invite another payment.
 	const isPayable =
 		invoice.variant !== 'receipt' && invoice.status !== 'CANCELLED';
-	const showPaymentBox =
-		isPayable &&
-		Boolean(
-			invoice.paymentQr ||
-				invoice.paymentLink ||
-				invoice.paymentInstructions
-		);
+	const hasMethod = Boolean(
+		invoice.paymentQr || invoice.paymentLink || invoice.paymentInstructions
+	);
+	return isPayable && hasMethod ? <HowToPayBox invoice={invoice} /> : null;
+}
 
+function ClosingSection({ invoice }: { invoice: InvoicePDFData }) {
+	const signer = invoice.userName ?? invoice.businessName;
 	return (
-		<View style={styles.summaryRow}>
-			<View style={styles.paymentCol}>
-				{showPaymentBox ? <HowToPayBox invoice={invoice} /> : null}
+		<View style={styles.closingRow} wrap={false}>
+			<Text style={styles.thanksText}>Thank you for your business.</Text>
+			<View style={styles.signatureBlock}>
+				<View style={styles.signatureLine} />
+				{signer ? <Text style={styles.signatureName}>{signer}</Text> : null}
+				<Text style={styles.signatureCaption}>Authorized Signature</Text>
 			</View>
-			<TotalsBox invoice={invoice} fmt={fmt} />
 		</View>
 	);
 }
 
-function NotesSection({ notes }: { notes: string }) {
-	return (
-		<View style={styles.notesSection}>
-			<Text style={styles.notesLabel}>Notes</Text>
-			<MultiLineText text={notes} style={styles.notesText} />
-		</View>
-	);
-}
-
-function FooterSection({ invoiceNumber }: { invoiceNumber: string }) {
+function FooterSection({ invoice }: { invoice: InvoicePDFData }) {
+	const name = letterheadName(invoice);
 	return (
 		<View style={styles.footer} fixed>
-			<Text style={styles.footerText}>Invoice {invoiceNumber}</Text>
+			<Text style={styles.footerText}>
+				{name ? `${name}  ·  ` : ''}Invoice {invoice.invoiceNumber}
+			</Text>
 			<Text
 				style={styles.footerText}
 				render={({ pageNumber, totalPages }) =>
@@ -968,12 +1087,13 @@ function InvoiceDocument({
 			<Page size="A4" style={styles.page}>
 				<StatusStamp status={invoice.status} />
 				<HeaderSection invoice={invoice} />
-				<View style={styles.separator} />
-				<FromBillToSection invoice={invoice} />
+				<DoubleRule />
+				<BillToSection invoice={invoice} currency={currency} />
 				<LineItemsTable lineItems={invoice.lineItems} fmt={fmt} />
-				<SummarySection invoice={invoice} fmt={fmt} />
-				{invoice.notes && <NotesSection notes={invoice.notes} />}
-				<FooterSection invoiceNumber={invoice.invoiceNumber} />
+				<SummarySection invoice={invoice} currency={currency} fmt={fmt} />
+				<HowToPaySection invoice={invoice} />
+				<ClosingSection invoice={invoice} />
+				<FooterSection invoice={invoice} />
 			</Page>
 		</Document>
 	);

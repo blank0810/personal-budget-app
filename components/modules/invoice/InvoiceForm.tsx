@@ -739,13 +739,13 @@ export function InvoiceForm({
 					</CardContent>
 				</Card>
 
-				{/* Payment: sits right after the totals it pays off */}
+				{/* Payment: printed right under the totals it pays off */}
 				<Card>
 					<CardHeader>
 						<CardTitle className='text-base'>Payment (optional)</CardTitle>
 						<CardDescription>
-							Shown on the invoice beside the balance due. Upload the
-							QR your bank or e-wallet gives you, add a link, or both.
+							Shown on the invoice under the totals. Upload the QR your
+							bank or e-wallet gives you, add a link, or both.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className='grid grid-cols-1 items-start gap-6 sm:grid-cols-[auto_1fr]'>
