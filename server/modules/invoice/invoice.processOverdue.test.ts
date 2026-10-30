@@ -28,7 +28,8 @@ vi.mock('@/server/modules/user/user.service', () => ({
 	UserService: { getCurrency: vi.fn() },
 }));
 
-vi.mock('@/lib/qr', () => ({ urlToQrDataUri: vi.fn() }));
+vi.mock('@/lib/qr', () => ({ invoicePaymentQr: vi.fn() }));
+vi.mock('./invoice.qr', () => ({ normalizeQrUpload: vi.fn() }));
 vi.mock('./invoice.templates', () => ({ renderInvoicePDF: vi.fn() }));
 
 const { InvoiceService } = await import('./invoice.service');

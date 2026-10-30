@@ -14,7 +14,8 @@ import { UserService } from '@/server/modules/user/user.service';
 import { EmailService } from '@/server/modules/email/email.service';
 import { NotificationService } from '@/server/modules/notification/notification.service';
 import { renderInvoicePDF } from './invoice.templates';
-import { urlToQrDataUri } from '@/lib/qr';
+import { invoicePaymentQr } from '@/lib/qr';
+import { normalizeQrUpload } from './invoice.qr';
 import { formatCurrency } from '@/lib/formatters';
 import {
 	billedPartyName,
@@ -114,6 +115,7 @@ type InvoiceForEmail = Prisma.InvoiceGetPayload<{
 				paymentInstructions: true;
 			};
 		};
+		qrCode: { select: { image: true } };
 	};
 }>;
 
@@ -142,7 +144,7 @@ async function emailInvoiceToClient(
 		throw new Error('Cannot email invoice without a recipient email');
 	}
 
-	const paymentQr = await urlToQrDataUri(invoice.paymentLink);
+	const paymentQr = await invoicePaymentQr(invoice);
 
 	const pdfBuffer = await renderInvoicePDF(
 		{
@@ -320,6 +322,9 @@ export const InvoiceService = {
 			lineItems,
 			normalizedTaxRate
 		);
+		const qrImage = data.paymentQrImage
+			? await normalizeQrUpload(data.paymentQrImage)
+			: null;
 
 		return await prisma.invoice.create({
 			data: {
@@ -346,6 +351,7 @@ export const InvoiceService = {
 				lineItems: {
 					create: lineItems,
 				},
+				...(qrImage && { qrCode: { create: { image: qrImage } } }),
 			},
 			include: {
 				lineItems: {
@@ -363,6 +369,10 @@ export const InvoiceService = {
 	async createFromWorkEntries(userId: string, data: GenerateFromEntriesInput) {
 		// Generate invoice number before transaction — a gap in numbering is acceptable
 		const invoiceNumber = await this.getNextInvoiceNumber(userId);
+		// Re-encode before the transaction so image work never holds it open.
+		const qrImage = data.paymentQrImage
+			? await normalizeQrUpload(data.paymentQrImage)
+			: null;
 
 		return prisma.$transaction(
 			async (tx) => {
@@ -437,6 +447,7 @@ export const InvoiceService = {
 						taxRate:
 							data.taxRate === undefined ? null : normalizedTaxRate,
 						notes: data.notes || null,
+						paymentLink: data.paymentLink || null,
 						subtotal,
 						taxAmount,
 						totalAmount,
@@ -446,6 +457,9 @@ export const InvoiceService = {
 								workEntryId: entries[idx].id,
 							})),
 						},
+						...(qrImage && {
+							qrCode: { create: { image: qrImage } },
+						}),
 					},
 					include: {
 						lineItems: { orderBy: { sortOrder: 'asc' } },
@@ -473,6 +487,10 @@ export const InvoiceService = {
 	 */
 	async update(userId: string, data: UpdateInvoiceInput) {
 		const { id, ...updateData } = data;
+		// Re-encode before the transaction so image work never holds it open.
+		const nextQrImage = updateData.paymentQrImage
+			? await normalizeQrUpload(updateData.paymentQrImage)
+			: null;
 
 		return await prisma.$transaction(async (tx) => {
 			const invoice = await tx.invoice.findUniqueOrThrow({
@@ -595,6 +613,11 @@ export const InvoiceService = {
 				totalAmount = totals.totalAmount;
 			}
 
+			// '' removes the uploaded QR; ownership was checked above.
+			if (updateData.paymentQrImage === '') {
+				await tx.invoiceQrCode.deleteMany({ where: { invoiceId: id } });
+			}
+
 			return await tx.invoice.update({
 				where: { id, userId },
 				data: {
@@ -639,6 +662,14 @@ export const InvoiceService = {
 					...(updateData.paymentLink !== undefined && {
 						paymentLink: updateData.paymentLink || null,
 					}),
+					...(nextQrImage && {
+						qrCode: {
+							upsert: {
+								create: { image: nextQrImage },
+								update: { image: nextQrImage },
+							},
+						},
+					}),
 					...(subtotal !== undefined && { subtotal }),
 					...(taxAmount !== undefined && { taxAmount }),
 					...(totalAmount !== undefined && { totalAmount }),
@@ -672,6 +703,7 @@ export const InvoiceService = {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 			},
 		});
 
@@ -748,6 +780,7 @@ export const InvoiceService = {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 				linkedIncome: {
 					include: { account: { select: { name: true } } },
 				},
@@ -854,6 +887,7 @@ export const InvoiceService = {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 			},
 		});
 
@@ -983,6 +1017,7 @@ export const InvoiceService = {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 			},
 			orderBy: [{ issueDate: 'asc' }, { invoiceNumber: 'asc' }],
 		});
@@ -1051,6 +1086,7 @@ export const InvoiceService = {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 			},
 		});
 	},

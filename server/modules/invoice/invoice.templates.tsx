@@ -8,6 +8,7 @@ import {
 	StyleSheet,
 	Font,
 	Image,
+	Link,
 	renderToBuffer,
 } from '@react-pdf/renderer';
 import { getCurrencyConfig } from '@/lib/currency';
@@ -307,24 +308,43 @@ const styles = StyleSheet.create({
 		color: TEXT_SECONDARY,
 		lineHeight: 1.6,
 	},
-	// --- Payment link ---
-	paymentBlock: {
-		marginTop: 8,
+	// --- How to pay ---
+	paymentQrRow: {
 		flexDirection: 'row',
-		alignItems: 'flex-start',
+		alignItems: 'center',
+		marginBottom: 10,
 	},
-	paymentDetails: {
+	// 92pt (~32mm) keeps a dense e-wallet QR scannable from paper
+	paymentQrFrame: {
+		backgroundColor: WHITE,
+		borderWidth: 1,
+		borderColor: BORDER,
+		borderRadius: 3,
+		padding: 4,
+		marginRight: 12,
+	},
+	paymentQrImage: {
+		width: 92,
+		height: 92,
+		objectFit: 'contain',
+	},
+	paymentQrText: {
 		flex: 1,
+	},
+	paymentMethod: {
+		marginBottom: 8,
+	},
+	paymentMethodLabel: {
+		fontSize: 8,
+		fontWeight: 700,
+		color: TEXT_PRIMARY,
+		marginBottom: 2,
 	},
 	paymentLinkText: {
 		fontSize: 8,
 		color: TEXT_SECONDARY,
 		lineHeight: 1.5,
-	},
-	paymentQrImage: {
-		width: 64,
-		height: 64,
-		marginLeft: 8,
+		textDecoration: 'underline',
 	},
 	// --- Footer ---
 	footer: {
@@ -811,15 +831,71 @@ function TotalsBox({
 	);
 }
 
-function PaymentLinkBlock({ invoice }: { invoice: InvoicePDFData }) {
-	if (!invoice.paymentLink) return null;
+const URL_LINE_CHARS = 40;
+const URL_SEPARATORS = ['/', '?', '&', '=', '.', '-', '#'];
+
+/**
+ * Pre-split a URL into lines that fit the payment box. react-pdf breaks a word
+ * only by inserting "-", and a hyphen printed inside a URL gets typed. Lines
+ * prefer to end after a separator; the Link's src keeps the clean URL.
+ */
+function urlLines(url: string): string {
+	const lines: string[] = [];
+	let rest = url;
+	while (rest.length > URL_LINE_CHARS) {
+		const head = rest.slice(0, URL_LINE_CHARS);
+		const cut = Math.max(...URL_SEPARATORS.map((c) => head.lastIndexOf(c)));
+		const end = cut >= URL_LINE_CHARS / 2 ? cut + 1 : URL_LINE_CHARS;
+		lines.push(rest.slice(0, end));
+		rest = rest.slice(end);
+	}
+	lines.push(rest);
+	return lines.join('\n');
+}
+
+const noHyphenation = (word: string) => [word];
+
+/** QR first, then each way to pay; sits beside the balance due. */
+function HowToPayBox({ invoice }: { invoice: InvoicePDFData }) {
+	const { paymentQr, paymentLink, paymentInstructions } = invoice;
+
 	return (
-		<View style={styles.paymentBlock}>
-			<View style={styles.paymentDetails}>
-				<Text style={styles.paymentLinkText}>{invoice.paymentLink}</Text>
-			</View>
-			{invoice.paymentQr ? (
-				<Image src={invoice.paymentQr} style={styles.paymentQrImage} />
+		<View style={styles.paymentBox}>
+			<Text style={styles.sectionLabel}>How to pay</Text>
+			{paymentQr ? (
+				<View style={styles.paymentQrRow}>
+					<View style={styles.paymentQrFrame}>
+						<Image src={paymentQr} style={styles.paymentQrImage} />
+					</View>
+					<View style={styles.paymentQrText}>
+						<Text style={styles.paymentMethodLabel}>Scan to pay</Text>
+						<Text style={styles.paymentText}>
+							Use your banking app, e-wallet or phone camera.
+						</Text>
+					</View>
+				</View>
+			) : null}
+			{paymentLink ? (
+				<View style={styles.paymentMethod}>
+					<Text style={styles.paymentMethodLabel}>Pay online</Text>
+					<Text
+						style={styles.paymentLinkText}
+						hyphenationCallback={noHyphenation}
+					>
+						<Link src={paymentLink}>{urlLines(paymentLink)}</Link>
+					</Text>
+				</View>
+			) : null}
+			{paymentInstructions ? (
+				<View>
+					{paymentQr || paymentLink ? (
+						<Text style={styles.paymentMethodLabel}>Other options</Text>
+					) : null}
+					<MultiLineText
+						text={paymentInstructions}
+						style={styles.paymentText}
+					/>
+				</View>
 			) : null}
 		</View>
 	);
@@ -832,28 +908,21 @@ function SummarySection({
 	invoice: InvoicePDFData;
 	fmt: (val: number) => string;
 }) {
-	const isReceipt = invoice.variant === 'receipt';
-	const hasPaymentLink = !isReceipt && !!invoice.paymentLink;
-	const hasInstructions = !isReceipt && !!invoice.paymentInstructions;
-	const showPaymentBox = hasPaymentLink || hasInstructions;
+	// A receipt or a cancelled invoice must never invite another payment.
+	const isPayable =
+		invoice.variant !== 'receipt' && invoice.status !== 'CANCELLED';
+	const showPaymentBox =
+		isPayable &&
+		Boolean(
+			invoice.paymentQr ||
+				invoice.paymentLink ||
+				invoice.paymentInstructions
+		);
 
 	return (
 		<View style={styles.summaryRow}>
 			<View style={styles.paymentCol}>
-				{showPaymentBox ? (
-					<View style={styles.paymentBox}>
-						<Text style={styles.sectionLabel}>Pay this invoice</Text>
-						{hasPaymentLink ? (
-							<PaymentLinkBlock invoice={invoice} />
-						) : null}
-						{hasInstructions ? (
-							<MultiLineText
-								text={invoice.paymentInstructions!}
-								style={styles.paymentText}
-							/>
-						) : null}
-					</View>
-				) : null}
+				{showPaymentBox ? <HowToPayBox invoice={invoice} /> : null}
 			</View>
 			<TotalsBox invoice={invoice} fmt={fmt} />
 		</View>

@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatCurrency as formatCurrencyUtil } from '@/lib/formatters';
 import { generateInvoiceFromEntriesAction } from '@/server/modules/invoice/invoice.controller';
 import { computeInvoiceTotals } from '@/lib/invoice-totals';
+import { PaymentQrUpload } from '@/components/modules/invoice/PaymentQrUpload';
 
 interface EntryForInvoice {
 	id: string;
@@ -141,6 +142,8 @@ export function GenerateInvoiceDialog({
 	const [dueDate, setDueDate] = useState(getDefaultDueDateString);
 	const [taxRate, setTaxRate] = useState('');
 	const [notes, setNotes] = useState('');
+	const [paymentLink, setPaymentLink] = useState('');
+	const [qrImage, setQrImage] = useState<string | null>(null);
 
 	function setQuickRange(range: 'thisMonth' | 'lastMonth' | 'all') {
 		if (range === 'thisMonth') {
@@ -282,6 +285,8 @@ export function GenerateInvoiceDialog({
 				dueDate: new Date(dueDate),
 				taxRate: taxRate ? parseFloat(taxRate) : undefined,
 				notes: notesWithPeriod,
+				paymentLink: paymentLink.trim(),
+				...(qrImage && { paymentQrImage: qrImage }),
 			});
 
 			if (result?.error) {
@@ -528,6 +533,43 @@ export function GenerateInvoiceDialog({
 									className='w-24'
 								/>
 								<span className='text-sm text-muted-foreground'>%</span>
+							</div>
+						</div>
+
+						<Separator />
+
+						{/* Payment: QR and/or link, printed beside the balance due */}
+						<div className='space-y-3'>
+							<div>
+								<p className='text-sm font-medium'>Payment (optional)</p>
+								<p className='text-xs text-muted-foreground'>
+									Shown on the invoice beside the balance due.
+								</p>
+							</div>
+							<div className='grid grid-cols-[auto_1fr] gap-4'>
+								<div className='space-y-1.5'>
+									<Label className='text-xs'>QR code</Label>
+									<PaymentQrUpload
+										value={qrImage}
+										onChange={setQrImage}
+										disabled={isPending}
+									/>
+								</div>
+								<div className='space-y-1.5'>
+									<Label htmlFor='gen-payment-link' className='text-xs'>
+										Payment link
+									</Label>
+									<Input
+										id='gen-payment-link'
+										type='url'
+										placeholder='https://...'
+										value={paymentLink}
+										onChange={(e) => setPaymentLink(e.target.value)}
+									/>
+									<p className='text-xs text-muted-foreground'>
+										Wise, PayPal, Stripe or any gateway.
+									</p>
+								</div>
 							</div>
 						</div>
 

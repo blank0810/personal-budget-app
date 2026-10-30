@@ -16,7 +16,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
 	Table,
@@ -33,6 +40,7 @@ import {
 import { toast } from 'sonner';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { ClientSelectCombobox } from '@/components/modules/client/ClientSelectCombobox';
+import { PaymentQrUpload } from './PaymentQrUpload';
 import {
 	computeInvoiceTotals,
 	lineAmount,
@@ -97,6 +105,8 @@ export interface ExistingInvoice {
 	taxRate: number | null;
 	notes: string | null;
 	paymentLink: string | null;
+	/** Stored QR as a data URI; the edit page converts the bytes. */
+	paymentQrImage?: string | null;
 	lineItems: {
 		description: string;
 		quantity: number;
@@ -140,6 +150,8 @@ export function InvoiceForm({
 }: InvoiceFormProps) {
 	const router = useRouter();
 	const [isPending, startTransition] = useTransition();
+	const initialQrImage = invoice?.paymentQrImage ?? null;
+	const [qrImage, setQrImage] = useState<string | null>(initialQrImage);
 	const hasLinkedClient = Boolean(
 		invoice?.clientId && clients.some((client) => client.id === invoice.clientId)
 	);
@@ -279,6 +291,10 @@ export function InvoiceForm({
 				dueDate: new Date(values.dueDate),
 				taxRate: values.taxRate ?? undefined,
 				paymentLink: values.paymentLink?.trim() ?? '',
+				// Send the image only when it changed: '' removes it on edit.
+				...(qrImage !== initialQrImage && {
+					paymentQrImage: qrImage ?? '',
+				}),
 				lineItems: values.lineItems.map((li) => ({
 					description: li.description,
 					quantity: Number(li.quantity),
@@ -723,35 +739,30 @@ export function InvoiceForm({
 					</CardContent>
 				</Card>
 
-				{/* Notes & Payment */}
+				{/* Payment: sits right after the totals it pays off */}
 				<Card>
 					<CardHeader>
-						<CardTitle className='text-base'>Notes &amp; Payment</CardTitle>
+						<CardTitle className='text-base'>Payment (optional)</CardTitle>
+						<CardDescription>
+							Shown on the invoice beside the balance due. Upload the
+							QR your bank or e-wallet gives you, add a link, or both.
+						</CardDescription>
 					</CardHeader>
-					<CardContent className='space-y-4'>
-						<FormField
-							control={form.control}
-							name='notes'
-							render={({ field }) => (
-								<FormItem>
-									<FormLabel>Notes (optional)</FormLabel>
-									<FormControl>
-										<Textarea
-											placeholder='Payment terms, bank details, or any other notes...'
-											rows={4}
-											{...field}
-										/>
-									</FormControl>
-									<FormMessage />
-								</FormItem>
-							)}
-						/>
+					<CardContent className='grid grid-cols-1 items-start gap-6 sm:grid-cols-[auto_1fr]'>
+						<div className='space-y-2'>
+							<Label>QR code</Label>
+							<PaymentQrUpload
+								value={qrImage}
+								onChange={setQrImage}
+								disabled={isPending}
+							/>
+						</div>
 						<FormField
 							control={form.control}
 							name='paymentLink'
 							render={({ field }) => (
 								<FormItem>
-									<FormLabel>Payment link (optional)</FormLabel>
+									<FormLabel>Payment link</FormLabel>
 									<FormControl>
 										<Input
 											type='url'
@@ -760,10 +771,34 @@ export function InvoiceForm({
 										/>
 									</FormControl>
 									<p className='text-xs text-muted-foreground'>
-										Optional. Paste a payment link (Wise, PayPal,
-										GCash, any gateway) — clients can click or scan
-										it on the invoice.
+										Wise, PayPal, Stripe or any gateway. With no
+										uploaded QR, one is made from this link.
 									</p>
+									<FormMessage />
+								</FormItem>
+							)}
+						/>
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<CardTitle className='text-base'>Notes (optional)</CardTitle>
+					</CardHeader>
+					<CardContent>
+						<FormField
+							control={form.control}
+							name='notes'
+							render={({ field }) => (
+								<FormItem>
+									<FormControl>
+										<Textarea
+											aria-label='Notes'
+											placeholder='Payment terms, thank-you note, or anything else...'
+											rows={4}
+											{...field}
+										/>
+									</FormControl>
 									<FormMessage />
 								</FormItem>
 							)}

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	createInvoiceSchema,
 	exportInvoicesSchema,
+	generateFromEntriesSchema,
+	MAX_QR_DATA_URI_LENGTH,
 	markAsPaidSchema,
 	markAsSentSchema,
 	updateInvoiceSchema,
@@ -150,5 +152,84 @@ describe('invoice export schema', () => {
 				path: ['to'],
 			});
 		}
+	});
+});
+
+describe('payment QR image schema', () => {
+	const withCompany = { ...validInvoice, companyName: 'Acme Co' };
+	const pngUri = 'data:image/png;base64,iVBORw0KGgo=';
+
+	it.each([
+		pngUri,
+		'data:image/jpeg;base64,/9j/4AAQ',
+		'data:image/webp;base64,UklGRg==',
+		'',
+	])('accepts %s', (paymentQrImage) => {
+		expect(
+			createInvoiceSchema.safeParse({ ...withCompany, paymentQrImage })
+				.success
+		).toBe(true);
+	});
+
+	it.each([
+		'data:image/svg+xml;base64,PHN2Zz4=',
+		'data:image/gif;base64,R0lGODlh',
+		'data:text/html;base64,PGh0bWw+',
+		'https://example.com/qr.png',
+		'data:image/png;base64,not base64!',
+	])('rejects %s', (paymentQrImage) => {
+		expect(
+			createInvoiceSchema.safeParse({ ...withCompany, paymentQrImage })
+				.success
+		).toBe(false);
+	});
+
+	it('rejects an image over the size cap', () => {
+		const paymentQrImage = `data:image/png;base64,${'A'.repeat(MAX_QR_DATA_URI_LENGTH)}`;
+		const result = createInvoiceSchema.safeParse({
+			...withCompany,
+			paymentQrImage,
+		});
+
+		expect(result.success).toBe(false);
+		if (!result.success) {
+			expect(result.error.issues[0].message).toBe(
+				'QR code image is too large'
+			);
+		}
+	});
+
+	it('lets an update omit the QR so the stored one is kept', () => {
+		const result = updateInvoiceSchema.safeParse({ id: 'invoice-1' });
+
+		expect(result.success).toBe(true);
+		if (result.success) {
+			expect(result.data).not.toHaveProperty('paymentQrImage');
+		}
+	});
+
+	it('accepts a QR and payment link when generating from entries', () => {
+		const result = generateFromEntriesSchema.safeParse({
+			clientId: 'client-1',
+			workEntryIds: ['entry-1'],
+			issueDate: '2026-10-01',
+			dueDate: '2026-10-31',
+			paymentLink: 'https://pay.example.com/i/42',
+			paymentQrImage: pngUri,
+		});
+
+		expect(result.success).toBe(true);
+	});
+
+	it('rejects a non-https payment link when generating from entries', () => {
+		const result = generateFromEntriesSchema.safeParse({
+			clientId: 'client-1',
+			workEntryIds: ['entry-1'],
+			issueDate: '2026-10-01',
+			dueDate: '2026-10-31',
+			paymentLink: 'http://pay.example.com/i/42',
+		});
+
+		expect(result.success).toBe(false);
 	});
 });

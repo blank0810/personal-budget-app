@@ -26,7 +26,9 @@ const mocks = vi.hoisted(() => ({
 	sendInvoiceReceipt: vi.fn(),
 	sendInvoicePaidOwner: vi.fn(),
 	renderInvoicePDF: vi.fn(),
-	urlToQrDataUri: vi.fn(),
+	invoicePaymentQr: vi.fn(),
+	normalizeQrUpload: vi.fn(),
+	qrCodeDeleteMany: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => {
@@ -44,6 +46,7 @@ vi.mock('@/lib/prisma', () => {
 			deleteMany: mocks.lineItemDeleteMany,
 			createMany: mocks.lineItemCreateMany,
 		},
+		invoiceQrCode: { deleteMany: mocks.qrCodeDeleteMany },
 		workEntry: { updateMany: mocks.workEntryUpdateMany },
 		client: { findUnique: mocks.clientFindUnique },
 		// Run the callback against the same mock client so `tx.*` resolves.
@@ -74,7 +77,11 @@ vi.mock('./invoice.templates', () => ({
 }));
 
 vi.mock('@/lib/qr', () => ({
-	urlToQrDataUri: mocks.urlToQrDataUri,
+	invoicePaymentQr: mocks.invoicePaymentQr,
+}));
+
+vi.mock('./invoice.qr', () => ({
+	normalizeQrUpload: mocks.normalizeQrUpload,
 }));
 
 import {
@@ -170,7 +177,8 @@ beforeEach(() => {
 		...data,
 	}));
 	mocks.getCurrency.mockResolvedValue('USD');
-	mocks.urlToQrDataUri.mockResolvedValue(null);
+	mocks.invoicePaymentQr.mockResolvedValue(null);
+	mocks.normalizeQrUpload.mockResolvedValue(Buffer.from('normalized-png'));
 	mocks.renderInvoicePDF.mockImplementation(async () => {
 		mocks.events.push('render:pdf');
 		return Buffer.from('invoice-pdf');
@@ -470,6 +478,29 @@ describe('InvoiceService.create', () => {
 		expect(mocks.invoiceCreate).not.toHaveBeenCalled();
 		expect(mocks.getCurrency).not.toHaveBeenCalled();
 	});
+
+	it('stores the re-encoded QR, never the uploaded bytes', async () => {
+		await InvoiceService.create('user-1', {
+			...createInput,
+			paymentQrImage: 'data:image/png;base64,iVBORw0KGgo=',
+		});
+
+		expect(mocks.normalizeQrUpload).toHaveBeenCalledWith('data:image/png;base64,iVBORw0KGgo=');
+		const data = mocks.invoiceCreate.mock.calls[0][0].data;
+		expect(data.qrCode).toEqual({
+			create: { image: Buffer.from('normalized-png') },
+		});
+		expect(data).not.toHaveProperty('paymentQrImage');
+	});
+
+	it('creates no QR row when none was uploaded', async () => {
+		await InvoiceService.create('user-1', createInput);
+
+		expect(mocks.normalizeQrUpload).not.toHaveBeenCalled();
+		expect(mocks.invoiceCreate.mock.calls[0][0].data).not.toHaveProperty(
+			'qrCode'
+		);
+	});
 });
 
 describe('InvoiceService.markAsPaid', () => {
@@ -699,6 +730,69 @@ describe('InvoiceService.update — currency follows the linked client', () => {
 			})
 		).rejects.toThrow('Client not found');
 		expect(mocks.invoiceUpdate).not.toHaveBeenCalled();
+	});
+});
+
+describe('InvoiceService.update — uploaded QR code', () => {
+	beforeEach(() => {
+		mocks.invoiceFindUniqueOrThrow.mockResolvedValue(
+			makeInvoice(InvoiceStatus.DRAFT)
+		);
+		mocks.invoiceUpdate.mockResolvedValue(makeInvoice(InvoiceStatus.DRAFT));
+	});
+
+	it('leaves the stored QR alone when the field is omitted', async () => {
+		await InvoiceService.update('user-1', {
+			id: 'invoice-1',
+			notes: 'Updated',
+		});
+
+		expect(mocks.normalizeQrUpload).not.toHaveBeenCalled();
+		expect(mocks.qrCodeDeleteMany).not.toHaveBeenCalled();
+		expect(mocks.invoiceUpdate.mock.calls[0][0].data).not.toHaveProperty(
+			'qrCode'
+		);
+	});
+
+	it('replaces the QR with the re-encoded image', async () => {
+		await InvoiceService.update('user-1', {
+			id: 'invoice-1',
+			paymentQrImage: 'data:image/png;base64,iVBORw0KGgo=',
+		});
+
+		const image = Buffer.from('normalized-png');
+		expect(mocks.invoiceUpdate.mock.calls[0][0].data.qrCode).toEqual({
+			upsert: { create: { image }, update: { image } },
+		});
+		expect(mocks.qrCodeDeleteMany).not.toHaveBeenCalled();
+	});
+
+	it('removes the QR when sent an empty string', async () => {
+		await InvoiceService.update('user-1', {
+			id: 'invoice-1',
+			paymentQrImage: '',
+		});
+
+		expect(mocks.qrCodeDeleteMany).toHaveBeenCalledWith({
+			where: { invoiceId: 'invoice-1' },
+		});
+		expect(mocks.invoiceUpdate.mock.calls[0][0].data).not.toHaveProperty(
+			'qrCode'
+		);
+	});
+
+	it('does not touch the QR of a non-draft invoice', async () => {
+		mocks.invoiceFindUniqueOrThrow.mockResolvedValue(
+			makeInvoice(InvoiceStatus.SENT)
+		);
+
+		await expect(
+			InvoiceService.update('user-1', {
+				id: 'invoice-1',
+				paymentQrImage: '',
+			})
+		).rejects.toThrow('Only DRAFT invoices can be edited');
+		expect(mocks.qrCodeDeleteMany).not.toHaveBeenCalled();
 	});
 });
 
@@ -959,6 +1053,7 @@ describe('InvoiceService.getForZipExport', () => {
 						paymentInstructions: true,
 					},
 				},
+				qrCode: { select: { image: true } },
 			},
 			orderBy: [{ issueDate: 'asc' }, { invoiceNumber: 'asc' }],
 		});

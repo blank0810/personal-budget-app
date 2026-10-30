@@ -8,7 +8,7 @@ import {
 	type InvoicePdfArchiveEntry,
 } from '@/lib/invoice-export';
 import { invoicesToCsv } from '@/lib/invoice-csv';
-import { urlToQrDataUri } from '@/lib/qr';
+import { invoicePaymentQr } from '@/lib/qr';
 import { InvoiceService } from '@/server/modules/invoice/invoice.service';
 import { renderInvoicePDF } from '@/server/modules/invoice/invoice.templates';
 import { exportInvoicesSchema } from '@/server/modules/invoice/invoice.types';
@@ -45,7 +45,7 @@ export const invoiceExportTask = task({
 		const pdfs: InvoicePdfArchiveEntry[] = [];
 
 		for (const [index, invoice] of invoices.entries()) {
-			const paymentQr = await urlToQrDataUri(invoice.paymentLink);
+			const paymentQr = await invoicePaymentQr(invoice);
 			const isReceipt = invoice.status === InvoiceStatus.PAID;
 			const pdf = await renderInvoicePDF(
 				{

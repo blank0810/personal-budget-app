@@ -12,6 +12,7 @@ import { serialize } from '@/lib/serialization';
 import { ArrowLeft } from 'lucide-react';
 import { ClientService } from '@/server/modules/client/client.service';
 import { UserService } from '@/server/modules/user/user.service';
+import { pngToDataUri } from '@/lib/qr';
 
 interface EditInvoicePageProps {
 	params: Promise<{ id: string }>;
@@ -38,6 +39,13 @@ export default async function EditInvoicePage({
 		redirect(`/invoices/${id}`);
 	}
 
+	// Raw image bytes must not reach serialize(); the form gets a data URI.
+	const { qrCode, ...invoiceFields } = invoice;
+	const existingInvoice = {
+		...(serialize(invoiceFields) as unknown as ExistingInvoice),
+		paymentQrImage: qrCode ? pngToDataUri(qrCode.image) : null,
+	};
+
 	return (
 		<div className='container mx-auto py-6 md:py-10 space-y-6'>
 			<div className='flex items-center gap-4'>
@@ -56,7 +64,7 @@ export default async function EditInvoicePage({
 			<div className='max-w-3xl'>
 				<InvoiceForm
 					mode='edit'
-					invoice={serialize(invoice) as unknown as ExistingInvoice}
+					invoice={existingInvoice}
 					clients={serialize(clients) as unknown as ClientOption[]}
 					userCurrency={userCurrency}
 				/>

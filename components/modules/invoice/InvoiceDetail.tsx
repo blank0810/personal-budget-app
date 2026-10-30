@@ -69,6 +69,7 @@ export interface InvoiceWithDetails {
 	totalAmount: number;
 	notes: string | null;
 	paymentLink?: string | null;
+	paymentInstructions?: string | null;
 	status: InvoiceStatus;
 	lineItems: LineItem[];
 	linkedIncome: {
@@ -147,6 +148,81 @@ function InvoicePreviewStatusStamp({ status }: { status: InvoiceStatus }) {
 	return null;
 }
 
+// --- How to pay (mirrors the PDF's box beside the totals) ---
+
+function HowToPay({
+	paymentQr,
+	paymentLink,
+	paymentInstructions,
+}: {
+	paymentQr?: string | null;
+	paymentLink?: string | null;
+	paymentInstructions?: string | null;
+}) {
+	return (
+		<div className='rounded-md border border-[#e5e5e5] bg-[#f9fafb] p-4'>
+			<p className='mb-3 text-[11px] font-bold uppercase tracking-wider text-[#6b7280]'>
+				How to pay
+			</p>
+			<div className='space-y-4'>
+				{paymentQr && (
+					<div className='flex items-center gap-4'>
+						<div className='shrink-0 rounded border border-[#e5e5e5] bg-white p-1.5'>
+							<Image
+								src={paymentQr}
+								alt='QR code to pay this invoice'
+								width={112}
+								height={112}
+								unoptimized
+								className='h-28 w-28 object-contain'
+							/>
+						</div>
+						<div>
+							<p className='text-xs font-semibold text-[#111111]'>
+								Scan to pay
+							</p>
+							<p className='text-xs text-[#4b5563]'>
+								Use your banking app, e-wallet or phone camera.
+							</p>
+						</div>
+					</div>
+				)}
+				{paymentLink && (
+					<div>
+						<p className='mb-1.5 text-xs font-semibold text-[#111111]'>
+							Pay online
+						</p>
+						<a
+							href={paymentLink}
+							target='_blank'
+							rel='noopener noreferrer'
+							className='inline-flex min-h-8 items-center gap-1.5 rounded-md bg-[#111111] px-3 text-xs font-medium text-white transition-colors hover:bg-[#333333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2'
+						>
+							Open payment link
+							<ExternalLink className='h-3.5 w-3.5' aria-hidden />
+						</a>
+						<p className='mt-1.5 break-all text-[11px] text-[#6b7280]'>
+							{paymentLink}
+						</p>
+					</div>
+				)}
+				{paymentInstructions && (
+					<div>
+						{(paymentQr || paymentLink) && (
+							<p className='mb-1 text-xs font-semibold text-[#111111]'>
+								Other options
+							</p>
+						)}
+						<p className='whitespace-pre-line text-xs text-[#4b5563]'>
+							{paymentInstructions}
+						</p>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
 // --- Invoice Preview (document-style) ---
 
 function InvoicePreview({
@@ -160,6 +236,13 @@ function InvoicePreview({
 }) {
 	const hasCompany = Boolean(invoice.companyName?.trim());
 	const hasContact = hasContactDetails(invoice);
+	// Drafts show it too, so the owner previews what the client will get; a
+	// paid or cancelled invoice must not invite another payment.
+	const isPayable =
+		invoice.status !== 'PAID' && invoice.status !== 'CANCELLED';
+	const showHowToPay =
+		isPayable &&
+		Boolean(paymentQr || invoice.paymentLink || invoice.paymentInstructions);
 
 	return (
 		<div className="mx-auto w-full max-w-[800px]">
@@ -355,46 +438,9 @@ function InvoicePreview({
 							})()}
 						</div>
 
-						{/* Payment link */}
-						{invoice.paymentLink &&
-							(invoice.status === 'SENT' ||
-								invoice.status === 'OVERDUE') && (
-								<div className='mb-7 rounded-md border border-[#e5e5e5] bg-[#f9fafb] p-4'>
-									<p className='text-[11px] font-bold uppercase tracking-wider text-[#6b7280] mb-2'>
-										Pay this invoice
-									</p>
-									<div className='flex items-start justify-between gap-4'>
-										<div className='min-w-0 flex-1 space-y-2'>
-											<a
-												href={invoice.paymentLink}
-												target='_blank'
-												rel='noopener noreferrer'
-												className='inline-flex items-center gap-1.5 text-sm font-medium text-[#111111] underline underline-offset-2 break-all'
-											>
-												<ExternalLink className='h-3.5 w-3.5 shrink-0' />
-												Open payment link
-											</a>
-											<p className='text-xs text-[#4b5563] break-all'>
-												{invoice.paymentLink}
-											</p>
-										</div>
-										{paymentQr && (
-										<Image
-											src={paymentQr}
-											alt='Payment link QR code'
-											width={80}
-											height={80}
-											unoptimized
-											className='h-20 w-20 shrink-0 rounded border border-[#e5e5e5] bg-white'
-											/>
-										)}
-									</div>
-								</div>
-							)}
-
-						{/* Totals */}
-						<div className="flex justify-end mb-7">
-							<div className="w-56 space-y-1">
+						{/* Totals, with how-to-pay beside them (below on mobile) */}
+						<div className="mb-7 flex flex-col gap-6 sm:flex-row-reverse sm:items-start sm:justify-between">
+							<div className="w-full space-y-1 sm:w-56 sm:shrink-0">
 								<div className="flex justify-between py-1">
 									<span className="text-sm text-[#6b7280]">Subtotal</span>
 									<span className="text-sm text-[#111111] tabular-nums">
@@ -454,6 +500,15 @@ function InvoicePreview({
 									</div>
 								)}
 							</div>
+							{showHowToPay && (
+								<div className="w-full sm:max-w-sm">
+									<HowToPay
+										paymentQr={paymentQr}
+										paymentLink={invoice.paymentLink}
+										paymentInstructions={invoice.paymentInstructions}
+									/>
+								</div>
+							)}
 						</div>
 
 						{/* Notes */}

@@ -686,6 +686,7 @@ model Invoice {
   linkedIncome Income?           @relation(fields: [linkedIncomeId], references: [id], onDelete: SetNull)
   client       Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
   lineItems    InvoiceLineItem[]
+  qrCode       InvoiceQrCode?
 
   @@unique([userId, invoiceNumber])
   @@index([userId, status])
@@ -712,6 +713,20 @@ model InvoiceLineItem {
   @@index([invoiceId])
   @@index([workEntryId])
   @@map("invoice_line_items")
+}
+
+// Uploaded pay-by-QR image (GCash, Maya, bank QR). Its own table so the bytes
+// never load with invoice lists; only the PDF and detail views select it.
+model InvoiceQrCode {
+  id        String   @id @default(cuid())
+  image     Bytes // server re-encoded PNG, never the original upload
+  invoiceId String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@map("invoice_qr_codes")
 }
 
 // ── Client & Work Entry Models ──────────────────────────

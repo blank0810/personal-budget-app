@@ -12,6 +12,33 @@ const updateLineItemSchema = lineItemSchema.extend({
 	date: z.coerce.date().nullish(),
 });
 
+const paymentLinkSchema = z
+	.string()
+	.trim()
+	.url()
+	.startsWith('https://', 'Link must start with https://')
+	.max(500)
+	.optional()
+	.or(z.literal(''));
+
+/** Server-action bodies cap at 1 MB; the client downsizes well below this. */
+export const MAX_QR_DATA_URI_LENGTH = 900_000;
+
+/**
+ * Uploaded pay-by-QR image as a data URI. This gates shape and size only; the
+ * service sniffs the real bytes and re-encodes them. On update, omit to keep
+ * the stored code and send '' to remove it.
+ */
+const paymentQrImageSchema = z
+	.string()
+	.max(MAX_QR_DATA_URI_LENGTH, 'QR code image is too large')
+	.regex(
+		/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/,
+		'QR code must be a PNG, JPG or WebP image'
+	)
+	.optional()
+	.or(z.literal(''));
+
 const invoiceBaseSchema = z.object({
 	companyName: z.string().max(200).optional(),
 	companyAddress: z.string().optional(),
@@ -26,14 +53,8 @@ const invoiceBaseSchema = z.object({
 	dueDate: z.coerce.date(),
 	taxRate: z.number().min(0).max(100).optional(),
 	notes: z.string().optional(),
-	paymentLink: z
-		.string()
-		.trim()
-		.url()
-		.startsWith('https://', 'Link must start with https://')
-		.max(500)
-		.optional()
-		.or(z.literal('')),
+	paymentLink: paymentLinkSchema,
+	paymentQrImage: paymentQrImageSchema,
 	lineItems: z.array(lineItemSchema).min(1, 'At least one line item is required'),
 });
 
@@ -123,6 +144,8 @@ export const generateFromEntriesSchema = z.object({
 	dueDate: z.coerce.date(),
 	taxRate: z.number().min(0).max(100).optional(),
 	notes: z.string().optional(),
+	paymentLink: paymentLinkSchema,
+	paymentQrImage: paymentQrImageSchema,
 });
 
 export type GenerateFromEntriesInput = z.infer<
