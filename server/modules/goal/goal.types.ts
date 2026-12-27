@@ -18,6 +18,11 @@ export const updateGoalSchema = createGoalSchema.partial().extend({
 	id: z.string(),
 });
 
+export const linkGoalAccountSchema = z.object({
+	goalId: z.string().min(1),
+	accountId: z.string().min(1).nullable(),
+});
+
 export const addContributionSchema = z.object({
 	goalId: z.string(),
 	amount: z.number().positive(),
@@ -27,6 +32,7 @@ export const addContributionSchema = z.object({
 
 export type CreateGoalInput = z.infer<typeof createGoalSchema>;
 export type UpdateGoalInput = z.infer<typeof updateGoalSchema>;
+export type LinkGoalAccountInput = z.infer<typeof linkGoalAccountSchema>;
 export type AddContributionInput = z.infer<typeof addContributionSchema>;
 
 export type GoalHealthStatus = 'critical' | 'underfunded' | 'building' | 'funded' | 'insufficient_data';

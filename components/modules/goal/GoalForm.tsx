@@ -73,6 +73,9 @@ export function GoalForm({ accounts, hasEmergencyFund = false, onSuccess }: Goal
 		formData.set('targetAmount', String(amount ?? 0));
 		formData.set('goalType', goalType);
 		formData.set('isEmergencyFund', String(isEmergencyFund));
+		if (formData.get('linkedAccountId') === '__none__') {
+			formData.delete('linkedAccountId');
+		}
 
 		if (goalType === 'MONTHS_COVERAGE') {
 			formData.set('thresholdLow', String(thresholds.low));

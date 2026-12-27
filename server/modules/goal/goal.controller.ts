@@ -6,6 +6,8 @@ import {
 	createGoalSchema,
 	updateGoalSchema,
 	addContributionSchema,
+	linkGoalAccountSchema,
+	type LinkGoalAccountInput,
 } from './goal.types';
 import { invalidateTags } from '@/server/actions/cache';
 import { CACHE_TAGS } from '@/server/lib/cache-tags';
@@ -119,6 +121,34 @@ export async function updateGoalAction(formData: FormData) {
 				error instanceof Error
 					? error.message
 					: 'Failed to update goal',
+		};
+	}
+}
+
+export async function linkGoalAccountAction(input: LinkGoalAccountInput) {
+	const userId = await getAuthenticatedUser();
+
+	const parsed = linkGoalAccountSchema.safeParse(input);
+	if (!parsed.success) {
+		return {
+			error: parsed.error.issues[0]?.message || 'Validation failed',
+		};
+	}
+
+	try {
+		await GoalService.linkAccount(
+			userId,
+			parsed.data.goalId,
+			parsed.data.accountId
+		);
+		invalidateTags(CACHE_TAGS.GOALS, CACHE_TAGS.DASHBOARD);
+		return { success: true as const };
+	} catch (error) {
+		return {
+			error:
+				error instanceof Error
+					? error.message
+					: 'Failed to update linked account',
 		};
 	}
 }

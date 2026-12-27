@@ -12,6 +12,7 @@ vi.mock('@/server/modules/goal/goal.controller', () => ({
 	archiveGoalAction: vi.fn(),
 	completeGoalAction: vi.fn(),
 	deleteGoalAction: vi.fn(),
+	linkGoalAccountAction: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-server-action', () => ({
@@ -19,6 +20,10 @@ vi.mock('@/hooks/use-server-action', () => ({
 		execute: mocks.execute,
 		isPending: false,
 	}),
+}));
+
+vi.mock('next/navigation', () => ({
+	useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 vi.mock('./AddContributionDialog', () => ({
@@ -89,7 +94,11 @@ describe('Goal coverage basis copy', () => {
 	it('supports the coverage figure in the goal detail dialog', () => {
 		const html = renderToStaticMarkup(
 			<CurrencyProvider currency='PHP'>
-				<GoalDetailDialog goal={coverageGoal} onClose={vi.fn()} />
+				<GoalDetailDialog
+					goal={coverageGoal}
+					accounts={[]}
+					onClose={vi.fn()}
+				/>
 			</CurrencyProvider>
 		);
 

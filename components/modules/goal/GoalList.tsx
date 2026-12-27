@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { GoalCard, type GoalCardData } from './GoalCard';
 import { GoalDetailDialog } from './GoalDetailDialog';
+import type { GoalAccountOption } from './GoalLinkedAccountForm';
 
 interface GoalListProps {
 	goals: GoalCardData[];
+	accounts: GoalAccountOption[];
 }
 
-export function GoalList({ goals }: GoalListProps) {
+export function GoalList({ goals, accounts }: GoalListProps) {
 	const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
 
 	const active = goals.filter((g) => g.status === 'ACTIVE');
@@ -66,6 +68,7 @@ export function GoalList({ goals }: GoalListProps) {
 
 			<GoalDetailDialog
 				goal={selectedGoal}
+				accounts={accounts}
 				onClose={() => setSelectedGoalId(null)}
 			/>
 		</>

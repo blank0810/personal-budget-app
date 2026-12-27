@@ -252,20 +252,58 @@ export const GoalService = {
 		}
 	},
 
-	async linkAccount(userId: string, goalId: string, accountId: string) {
-		const account = await prisma.account.findUnique({
-			where: { id: accountId, userId },
-			select: { balance: true },
-		});
-		if (!account) throw new Error('Account not found');
+	/**
+	 * Switch a goal to another account, or unlink it with null. The goal takes the
+	 * new account's full balance as progress; unlinking keeps the progress it has.
+	 */
+	async linkAccount(userId: string, goalId: string, accountId: string | null) {
+		return prisma.$transaction(async (tx) => {
+			const goal = await tx.goal.findUnique({
+				where: { id: goalId, userId },
+				select: {
+					status: true,
+					goalType: true,
+					isEmergencyFund: true,
+					linkedAccountId: true,
+				},
+			});
+			if (!goal) throw new Error('Goal not found');
+			if (goal.status !== 'ACTIVE') {
+				throw new Error('Only active goals can change their linked account');
+			}
+			if (goal.linkedAccountId === accountId) return;
 
-		return prisma.goal.update({
-			where: { id: goalId, userId },
-			data: {
-				linkedAccountId: accountId,
-				baselineAmount: account.balance,
-				currentAmount: 0,
-			},
+			if (!accountId) {
+				if (goal.goalType === 'MONTHS_COVERAGE' || goal.isEmergencyFund) {
+					throw new Error('This goal needs a linked account');
+				}
+				await tx.goal.update({
+					where: { id: goalId, userId },
+					data: { linkedAccountId: null, baselineAmount: 0 },
+				});
+				return;
+			}
+
+			const account = await tx.account.findUnique({
+				where: { id: accountId, userId },
+				select: { balance: true, isLiability: true, isArchived: true },
+			});
+			if (!account || account.isArchived) throw new Error('Account not found');
+			// A liability's balance is money owed, so it would count debt as savings.
+			if (account.isLiability) {
+				throw new Error(
+					'Goals cannot use the balance of a liability account'
+				);
+			}
+
+			await tx.goal.update({
+				where: { id: goalId, userId },
+				data: {
+					linkedAccountId: accountId,
+					baselineAmount: 0,
+					currentAmount: Prisma.Decimal.max(account.balance, 0),
+				},
+			});
 		});
 	},
 

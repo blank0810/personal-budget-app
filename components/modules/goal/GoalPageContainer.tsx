@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { GoalForm } from './GoalForm';
 import { GoalList } from './GoalList';
 import type { GoalCardData } from './GoalCard';
+import type { GoalAccountOption } from './GoalLinkedAccountForm';
 
 interface GoalPageContainerProps {
 	goals: GoalCardData[];
-	accounts: Array<{ id: string; name: string }>;
+	accounts: GoalAccountOption[];
 	hasEmergencyFund: boolean;
 }
 
@@ -46,7 +47,7 @@ export function GoalPageContainer({
 						<CardTitle>Your Goals</CardTitle>
 					</CardHeader>
 					<CardContent>
-						<GoalList goals={goals} />
+						<GoalList goals={goals} accounts={accounts} />
 					</CardContent>
 				</Card>
 			</div>

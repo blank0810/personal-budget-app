@@ -34,9 +34,10 @@ export default async function GoalsPage() {
 	});
 
 	const serializedAccounts = serialize(accounts).map(
-		(a: { id: string; name: string }) => ({
+		(a: { id: string; name: string; isLiability: boolean }) => ({
 			id: a.id,
 			name: a.name,
+			isLiability: a.isLiability,
 		})
 	);
 

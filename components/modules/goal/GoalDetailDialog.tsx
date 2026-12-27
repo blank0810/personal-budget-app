@@ -36,6 +36,10 @@ import {
 	Shield,
 } from 'lucide-react';
 import { AddContributionDialog } from './AddContributionDialog';
+import {
+	GoalLinkedAccountForm,
+	type GoalAccountOption,
+} from './GoalLinkedAccountForm';
 import type { GoalCardData } from './GoalCard';
 
 const HEALTH_STATUS_MAP: Record<
@@ -71,10 +75,15 @@ const HEALTH_STATUS_MAP: Record<
 
 interface GoalDetailDialogProps {
 	goal: GoalCardData | null;
+	accounts: GoalAccountOption[];
 	onClose: () => void;
 }
 
-export function GoalDetailDialog({ goal, onClose }: GoalDetailDialogProps) {
+export function GoalDetailDialog({
+	goal,
+	accounts,
+	onClose,
+}: GoalDetailDialogProps) {
 	const { formatCurrency } = useCurrency();
 	const [showContribution, setShowContribution] = useState(false);
 
@@ -272,7 +281,15 @@ export function GoalDetailDialog({ goal, onClose }: GoalDetailDialogProps) {
 							</div>
 						)}
 
-						{goal.linkedAccount && (
+						{goal.status === 'ACTIVE' && (
+							<GoalLinkedAccountForm
+								key={`${goal.id}:${goal.linkedAccount?.id}`}
+								goal={goal}
+								accounts={accounts}
+							/>
+						)}
+
+						{goal.status !== 'ACTIVE' && goal.linkedAccount && (
 							<p className='text-sm text-muted-foreground'>
 								Linked to{' '}
 								<span className='font-medium'>
