@@ -12,7 +12,7 @@
     "trigger:dev": "trigger dev",
     "trigger:deploy": "trigger deploy",
     "postinstall": "prisma generate",
-    "build:prod": "npm install && prisma migrate deploy && tsx prisma/sync-reference-data.ts && next build",
+    "build:prod": "npm install && DATABASE_URL=\"${DATABASE_URL_UNPOOLED:-$DATABASE_URL}\" prisma migrate deploy && tsx prisma/sync-reference-data.ts && next build",
     "deploy:fresh": "npm install && prisma migrate reset --force && prisma db seed && next build",
     "db:reset": "prisma migrate reset --force",
     "sync:reference-data": "tsx prisma/sync-reference-data.ts"
